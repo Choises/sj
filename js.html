@@ -446,10 +446,14 @@
         messageInput.placeholder = 'Γράψτε μήνυμα...';
     }
     // 🔓 ΕΜΦΑΝΙΣΗ ΚΟΥΜΠΙΟΥ "UNBAN ALL" ΜΟΝΟ ΣΤΟΝ ADMIN
+        // 🔓 ΕΜΦΑΝΙΣΗ ΚΟΥΜΠΙΩΝ ADMIN ("BACKUP" & "UNBAN ALL")
     if (isAdmin) {
         const unbanContainer = document.getElementById('admin-unban-container');
         if (unbanContainer) {
-            unbanContainer.innerHTML = `<button type="button" style="background: #27ae60; color: white; border: none; border-radius: 4px; padding: 3px 8px; font-size: 10px; font-weight: bold; cursor: pointer; box-shadow: 0 0 5px rgba(39, 174, 96, 0.5);" onclick="if(confirm('Θέλετε να ξεμπλοκάρετε όλους τους αποκλεισμένους χρήστες;')) socket.emit('send-message', { type: 'unban-all' })">🔓 UNBAN ALL</button>`;
+            unbanContainer.innerHTML = `
+                <button type="button" style="background: #e67e22; color: white; border: none; border-radius: 4px; padding: 3px 6px; font-size: 10px; font-weight: bold; cursor: pointer; margin-right: 4px;" title="Κατέβασμα Αρχείου Μηνυμάτων (.txt)" onclick="downloadChatBackup()">💾 Backup</button>
+                <button type="button" style="background: #27ae60; color: white; border: none; border-radius: 4px; padding: 3px 6px; font-size: 10px; font-weight: bold; cursor: pointer; box-shadow: 0 0 5px rgba(39, 174, 96, 0.5);" onclick="if(confirm('Θέλετε να ξεμπλοκάρετε όλους τους αποκλεισμένους χρήστες;')) socket.emit('send-message', { type: 'unban-all' })">🔓 UNBAN ALL</button>
+            `;
         }
     }
 
@@ -599,10 +603,29 @@
         voiceButton.addEventListener('touchend', () => { if(mediaRecorder && mediaRecorder.state==='recording') { mediaRecorder.stop(); voiceButton.style.background='#c0392b'; } });
     }
 
-        socket.on('receive-message', (data) => {
+            // 📜 ΛΗΨΗ ΙΣΤΟΡΙΚΟΥ 50 ΜΗΝΥΜΑΤΩΝ ΑΠΟ ΤΟΝ SERVER
+    socket.on('load-history', (historyArray) => {
+        historyArray.forEach(msgData => {
+            displayChatMessage(msgData, true); // true = σιωπηλή φόρτωση χωρίς καμπανάκι
+        });
+    });
+
+    // 💾 ΚΑΤΕΒΑΣΜΑ ΤΟΠΙΚΟΥ BACKUP (.txt)
+    function downloadChatBackup() {
+        const savedLog = localStorage.getItem('js_chat_backup_log') || 'Δεν υπάρχουν αποθηκευμένα μηνύματα ακόμα.';
+        const blob = new Blob([savedLog], { type: 'text/plain;charset=utf-8' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        const dateStr = new Date().toLocaleDateString('el-GR').replace(/\//g, '-');
+        link.download = `chat-backup-${dateStr}.txt`;
+        link.click();
+    }
+
+    socket.on('receive-message', (data) => displayChatMessage(data, false));
+
+    function displayChatMessage(data, silentMode) {
         if (data.type === 'delete-message') { const el = document.getElementById(data.messageId); if(el) el.remove(); return; }
 
-        // 🚫 ΕΝΤΟΛΗ BAN: Κλειδώνει τον χρήστη ΚΑΙ σβήνει ΟΛΑ τα μηνύματά του!
         if (data.type === 'ban-user') {
             const userMessages = document.querySelectorAll(`[data-user-id="${data.targetUserId}"]`);
             userMessages.forEach(msg => msg.remove());
@@ -612,7 +635,6 @@
             return;
         }
 
-        // 🔓 ΕΝΤΟΛΗ UNBAN ALL: Ξεκλειδώνει όσους είχαν φάει ban
         if (data.type === 'unban-all') {
             if (localStorage.getItem('radio_chat_banned') === 'true') {
                 removeBanLock();
@@ -622,11 +644,8 @@
 
         if (document.getElementById(data.messageId)) return;
 
-    
-
-
         if (data.message === '[REACTION_FAIRY_MAGIC]') {
-            soundSend.play().catch(e => console.log('Ήχος'));
+            if (!silentMode) soundSend.play().catch(e => console.log('Ήχος'));
             const items = ['❤️', '💖', '🌸', '🌹', '💕', '✨', '🌺'];
             for (let i = 0; i < 18; i++) {
                 setTimeout(() => {
@@ -645,12 +664,11 @@
             return;
         }
 
-                const msgEl = document.createElement('div');
+        const msgEl = document.createElement('div');
         msgEl.id = data.messageId;
         msgEl.setAttribute('data-user-id', data.userId);
         msgEl.style.marginBottom = '8px';
 
-        // 🎨 Αν είναι πριβέ, του βάζουμε ξεχωριστό μωβ πλαίσιο και ετικέτα
         let privateBadge = '';
         if (data.targetUserId) {
             msgEl.style.background = 'rgba(142, 68, 173, 0.25)';
@@ -661,11 +679,8 @@
             privateBadge = `<span style="color: #ff66b2; font-size: 11px; display: block; margin-bottom: 2px;">${labelText}</span>`;
         }
 
-                const safeName = data.name.replace(/'/g, "\\'");
+        const safeName = data.name.replace(/'/g, "\\'");
         let delBtn = isAdmin ? `<button style="background:#c0392b;color:white;height:20px;padding:0 5px;margin-right:3px;border:none;border-radius:3px;cursor:pointer;" title="Διαγραφή" onclick="socket.emit('send-message',{type:'delete-message',messageId:'${data.messageId}'})">X</button><button style="background:#8e44ad;color:white;height:20px;padding:0 5px;margin-right:5px;border:none;border-radius:3px;cursor:pointer;font-size:10px;font-weight:bold;" title="Αποκλεισμός Χρήστη" onclick="if(confirm('Θέλετε σίγουρα να αποκλείσετε τον χρήστη ${safeName} και να σβήσετε τα μηνύματά του;')) socket.emit('send-message',{type:'ban-user',targetUserId:'${data.userId}'})">BAN</button>` : '';
-
-
-        // 👆 Πατώντας πάνω στο όνομα ανοίγει πριβέ συνομιλία!
 
         const clickableName = `<strong style="color:${data.color || '#00ffcc'}; cursor: pointer; text-decoration: underline dotted;" title="Πατήστε για Πριβέ Μήνυμα" onclick="startPrivateChat('${data.userId}', '${safeName}')">${data.name}:</strong>`;
 
@@ -677,11 +692,21 @@
             msgEl.innerHTML = `${privateBadge}${delBtn}${clickableName} <span style="color: #ffff00; font-style: italic;">${linkify(data.message)}</span>`;
         }
 
-
         messagesContainer.appendChild(msgEl);
         messagesContainer.scrollTop = messagesContainer.scrollHeight;
-        if(data.userId !== myUserId) soundReceive.play().catch(e=>'');
-    });
+        if (!silentMode && data.userId !== myUserId) soundReceive.play().catch(e=>'');
+
+        // 💾 Αποθήκευση κειμένων στο τοπικό backup του browser
+        if (!silentMode && !data.isVoice && !data.isImage) {
+            const timeNow = new Date().toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit' });
+            const line = `[${timeNow}] ${data.name}: ${data.message}\n`;
+            let currentLog = localStorage.getItem('js_chat_backup_log') || '';
+            currentLog += line;
+            if (currentLog.length > 50000) currentLog = currentLog.slice(-50000);
+            localStorage.setItem('js_chat_backup_log', currentLog);
+        }
+    }
+
 
             function sendMessage() {
         if (!requireNickname()) return;
