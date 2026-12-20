@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Radio Live Chat</title>
+   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        html, body {
+            margin: 0; padding: 0; height: 100%; background: transparent; 
+            font-family: Arial, sans-serif; color: #e0e0e0; overflow: hidden;
+        }
+        #chat-container {
+            display: flex; 
+            flex-direction: column; 
+            height: 100vh;
+            width: 100%; 
+            max-width: 360px;
+            background: transparent;
+            box-sizing: border-box; 
+            padding: 10px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            margin: 0 auto;
+        }
+        #chat-messages {
+            flex: 1; 
+            background: transparent;
+            overflow-y: auto; 
+            padding: 10px; 
+            font-size: 16px;
+            font-weight: bold;
+            border-bottom: 1px solid #333;
+        }
+        #input-area {
+            padding: 8px 0; display: flex; flex-direction: column; gap: 6px; background: #000000;
+        }
+        .input-row { display: flex; gap: 4px; align-items: center; }
+        input[type="text"] { 
+            padding: 8px; 
+            border: 1px solid #444; 
+            border-radius: 4px; 
+            background: #2c2c2c; 
+            color: #fff; 
+            font-size: 14px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        #gif-popup-panel {
+            display: none;
+            position: absolute;
+            bottom: 60px; 
+            left: 10px;
+            right: 10px;
+            background: rgba(20, 24, 31, 0.95) !important;
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(0, 255, 204, 0.4);
+            border-radius: 8px;
+            padding: 8px;
+            max-height: 110px; 
+            overflow-y: auto; 
+            z-index: 99999 !important;
+            pointer-events: auto !important;
+            box-shadow: 0 -5px 15px rgba(0,0,0,0.6);
+            box-sizing: border-box;
+        }
+        .gif-grid {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .gif-item {
+            width: 55px;
+            height: 55px;
+            object-fit: cover;
+            border-radius: 4px;
+            cursor: pointer;
+            border: 1px solid #444;
+            transition: transform 0.2s, border-color 0.2s;
+        }
+        .gif-item:hover {
+            transform: scale(1.1);
+            border-color: #00ffcc;
+            box-shadow: 0 0 8px rgba(0, 255, 204, 0.4);
+        }
+        #image-viewer-popup {
+            display: none;
+            position: fixed;
+            z-index: 1000000 !important;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(0, 0, 0, 0.9);
+            justify-content: center;
+            align-items: center;
+            pointer-events: auto !important;
+        }
+        #image-viewer-popup img {
+            max-width: 90%;
+            max-height: 80%;
+            border-radius: 8px;
+            box-shadow: 0 0 20px rgba(0, 255, 204, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .floating-reaction {
+            position: fixed;
+            bottom: 20px;
+            font-size: 24px;
+            pointer-events: none;
+            z-index: 999999 !important;
+            animation: flyUpAndFade 3s ease-out forwards;
+        }
+                @keyframes flyUpAndFade {
+            0% { transform: translateY(0) scale(0.5); opacity: 0; }
+            15% { opacity: 1; transform: translateY(-30px) scale(1.3); }
+            100% { transform: translateY(-90vh) scale(0.8) translateX(var(--random-x, 20px)); opacity: 0; }
+        }
+
+        /* 🛡️ Αποτρέπει το σύρσιμο εικόνων που παγώνει το iframe */
+        img {
+            -webkit-user-drag: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+    </style>
+
+</head>
+<body>
+
+<div id="image-viewer-popup" onclick="this.style.display='none'">
+    <img id="viewer-img" src="" alt="Μεγέθυνση">
+    <div style="position: absolute; top: 15px; right: 20px; color: white; font-size: 24px; font-weight: bold; cursor: pointer;">×</div>
+</div>
+
+<div id="chat-container" style="position: relative;">
+
+    <!-- 🪪 ΠΑΡΑΘΥΡΟ ΥΠΟΧΡΕΩΤΙΚΟΥ ΟΝΟΜΑΤΟΣ / NICKNAME -->
+    <div id="nickname-modal" style="display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.88); backdrop-filter: blur(5px); z-index: 999999; justify-content: center; align-items: center; padding: 15px; box-sizing: border-box;">
+        <div style="background: #141a23; border: 1px solid #00ffcc; border-radius: 10px; padding: 16px; width: 100%; max-width: 300px; text-align: center; box-shadow: 0 0 20px rgba(0, 255, 204, 0.3);">
+            <h4 style="margin: 0 0 8px 0; color: #00ffcc; font-size: 15px;">🎙️ Καλώς ήρθατε!</h4>
+            <p style="margin: 0 0 12px 0; font-size: 12px; color: #ccc;">Παρακαλώ γράψτε το <strong>Όνομα (Nickname)</strong> σας για να συμμετάσχετε στη συνομιλία:</p>
+            <input type="text" id="modal-nick-input" placeholder="Το όνομά σας..." maxlength="20" style="margin-bottom: 12px; text-align: center; font-weight: bold; border-color: #00ffcc;">
+            <button type="button" onclick="confirmNickname()" style="background: #00ffcc; color: #000; border: none; border-radius: 5px; padding: 8px 16px; font-weight: bold; font-size: 13px; cursor: pointer; width: 100%;">ΣΥΝΕΧΕΙΑ ΣΤΟ CHAT</button>
+        </div>
+    </div>
+
+
+        <div id="chat-messages">
+        <!-- 📊 ΜΕΤΡΗΤΗΣ ΧΡΗΣΤΩΝ & ΚΟΥΜΠΙ UNBAN ALL (ΜΟΝΟ ΓΙΑ ADMIN) -->
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 5px 10px; margin-bottom: 12px; position: sticky; top: 0; background: transparent; z-index: 10;">
+            <div id="admin-unban-container"></div>
+            <div id="user-counter" style="color: #00ffcc; font-weight: bold; font-size: 13px; text-shadow: 0 0 5px #00ffcc;">Online: 0</div>
+        </div>
+        <div id="connection-status" style="color: #aaa; text-align: center; font-style: italic; font-size: 13px; margin-bottom: 15px;">Σύνδεση...</div>
+    </div>
+    
+    <div id="gif-popup-panel" style="display: none; position: absolute; bottom: 65px; left: 5px; right: 5px; background: rgba(20, 24, 31, 0.95) !important; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(0, 255, 204, 0.4); border-radius: 8px; padding: 8px; max-height: 120px; overflow-y: auto; z-index: 999999 !important; pointer-events: auto !important; box-shadow: 0 -5px 15px rgba(0,0,0,0.6);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; border-bottom: 1px solid #333; padding-bottom: 3px; pointer-events: auto !important;">
+            <span style="color: #00ffcc; font-size: 11px; font-weight: bold; font-style: italic;">🎬 Επιλέξτε GIF ή Φωτογραφία:</span>
+            <button type="button" onclick="toggleGifPanel()" style="background: #c0392b; color: white; border: none; padding: 2px 8px; border-radius: 3px; cursor: pointer; font-size: 10px; font-weight: bold; height: auto; pointer-events: auto !important;">X</button>
+        </div>
+        <div class="gif-grid" style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; pointer-events: auto !important;">
+            <img src="https://cbox.im/i/L9CAZ.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/timpH.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/adI6S.jpg
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/9LTtz.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/ruEj8.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/V8F0c.jpg
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/jrlyS.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/hKUYa.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/tu11K.gif
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/LFgTL.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/5i2qw.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/NeL0D.gif
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">        
+ <img src="https://cbox.im/i/L8k9J.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/T5X28.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/2dlhh.gif
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/yCxPC.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/oRAeS.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/gM3TD.gif
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/jzZyU.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/Psd62.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/ABnDg.gif
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/dPiV9.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/QGExe.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/cqLJM.gif
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+   <img src="https://cbox.im/i/dtRZs.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/RCQUX.jpg" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/RU5Be.gif
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/wfIp2.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/stASr.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/8CoJN.jpg
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/ZcLX1.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/3K1Fd.png" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/lgIUw.jpg
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/D1ikg.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/1QjMl.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/D0QyC.gif
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">  
+      
+ <img src="https://cbox.im/i/FbCgl.jpg" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/L3Rb6.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/mbjHa.gif
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/jDmEu.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/lcIgx.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/8R7DL.gif
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/CtNix.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/WD7yG.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/BxlKf.jpg
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/v7UZL.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/wkS5K.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/dFbbY.gif
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/rAsBd.jpg" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/hffcv.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/Exn6v.gif
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/We59j.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/KtekQ.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/jcdYY.png
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/9D43H.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/5Ejo9.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/fhJIt.gif
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/aQDkw.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/Gk98W.jpg" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/MKlGz.gif
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">  
+      
+ <img src="https://cbox.im/i/T47tC.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/nZGvg.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/xQUrI.gif
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/ClGCx.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/AzGHl.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/jx3Py.gif
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/5j3Iw.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/SH28r.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/jxw2g.gif
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/JjeK7.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/ss72u.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/N6FB7.gif
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/rdK78.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/trXMv.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/a4QBg.gif
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/jG7Ec.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/iD9FL.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/ajvA8.gif
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/roLCn.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/shNar.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/QWBdi.jpg
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/vIZqz.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/Kppus.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/CkFle.gif
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">  
+      
+ <img src="https://cbox.im/i/uXSxu.jpg" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/xVFre.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/Ilx34.png
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/4GbvJ.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/B4Pyb.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/n0bjG.gif
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/YeIDa.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/YcCx5.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/lV46i.gif
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/GT3Dq.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/mUbYt.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/bk6uT.jpg
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/bLQ7o.jpg
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+
+<img src="https://cbox.im/i/gSGL8.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 1">
+            <img src="https://cbox.im/i/pLktx.gif" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 2">
+            <img src="https://cbox.im/i/KMxHs.gif
+" class="gif-item" style="width: 55px; height: 55px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #444; pointer-events: auto !important;" title="GIF 3">
+</div>
+
+    </div>
+
+
+        <div id="input-area">
+        <!-- 🔒 ΜΠΑΡΑ ΕΝΔΕΙΞΗΣ ΠΡΙΒΕ (ΚΡΥΦΗ ΜΕΧΡΙ ΝΑ ΠΑΤΗΘΕΙ ΟΝΟΜΑ) -->
+        <div id="private-mode-bar" style="display: none; background: rgba(142, 68, 173, 0.3); border: 1px solid #ff007f; border-radius: 4px; padding: 4px 8px; justify-content: space-between; align-items: center; font-size: 12px; color: #ff66b2; font-weight: bold;">
+            <span id="private-target-label">🔒 Πριβέ προς: Χρήστης</span>
+            <button type="button" onclick="cancelPrivateChat()" style="background: #c0392b; color: white; border: none; border-radius: 3px; padding: 1px 6px; cursor: pointer; font-size: 11px; font-weight: bold;">X</button>
+        </div>
+
+        <input type="text" id="chat-username" placeholder="Το όνομά σας..." style="width: 100%; box-sizing: border-box;" />
+
+        <div class="input-row">
+            <button id="voice-btn" style="background: #c0392b !important; color: white; width: 42px; min-width: 42px; height: 38px !important; border-radius: 5px !important; border: none !important; outline: none !important; font-size: 16px; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 5px rgba(192, 57, 43, 0.3);" disabled>🎙️</button>
+            
+            <button type="button" id="upload-img-btn" title="Ανέβασμα Εικόνας ή GIF" style="background: #16a085 !important; color: white; width: 42px; min-width: 42px; height: 38px !important; border-radius: 5px !important; border: none !important; outline: none !important; font-size: 16px; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 5px rgba(22, 160, 133, 0.3); cursor: pointer;" disabled>📷</button>
+            <input type="file" id="image-upload-input" accept="image/png, image/jpeg, image/gif, image/webp" style="display: none;">
+
+            <div style="position: relative; flex: 1; display: flex; align-items: center;">
+                <input type="text" id="chat-message" placeholder="Γράψτε μήνυμα..." disabled autocomplete="off" style="padding-right: 54px;">
+                <button type="button" id="gif-panel-btn" title="GIF & Photos" style="position: absolute; right: 26px; background: none; border: none; color: #00ffcc; cursor: pointer; font-size: 19px; padding: 0; outline: none; z-index: 5; text-shadow: 0 0 5px rgba(0, 255, 204, 0.5);">😊</button>
+                <button type="button" id="reaction-heart-btn" title="Στείλτε Αγάπη!" style="position: absolute; right: 4px; background: none; border: none; color: #ff007f; cursor: pointer; font-size: 19px; padding: 0; outline: none; z-index: 5; text-shadow: 0 0 5px rgba(255, 0, 127, 0.5); transition: transform 0.1s;">❤️</button>
+            </div>
+        
+            <button id="chat-send" style="background: #2980b9 !important; color: white; width: 45px; min-width: 45px; padding: 0; height: 38px !important; border-radius: 5px !important; border: none !important; outline: none !important; font-size: 11px; font-weight: bold !important; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 5px rgba(41, 128, 185, 0.3);" disabled>SEND</button>
+        </div>
+    </div>
+ </div>
+
+<script src="https://cdn.jsdelivr.net/npm/socket.io-client@4.7.5/dist/socket.io.min.js"></script>
+<script>
+    const socket = io('https://panagiotis-live-chat.onrender.com/');
+    const soundSend = new Audio('https://www.myinstants.com/media/sounds/magic-fairy.mp3'); 
+    const soundReceive = new Audio('https://www.myinstants.com/media/sounds/ding-sound-effect_2.mp3'); 
+    const soundJoin = new Audio('https://www.myinstants.com/media/sounds/xat-notification-sound.mp3');   
+ 
+    const urlParams = new URLSearchParams(window.location.search);
+    const isAdmin = urlParams.get('admin') === 'true';
+    const myUserId = 'user_' + Math.random().toString(36).substr(2, 9);
+
+    const colors = ['#00ffcc', '#00ff66', '#ffff00', '#ff007f', '#ff9900', '#cc00ff', '#33ccff', '#ff3333', '#1abc9c'];
+    const userColor = colors[Math.floor(Math.random() * colors.length)];
+
+    const messagesContainer = document.getElementById('chat-messages');
+    const statusContainer = document.getElementById('connection-status');
+    const usernameInput = document.getElementById('chat-username');
+    const messageInput = document.getElementById('chat-message');
+    const sendButton = document.getElementById('chat-send');
+    const voiceButton = document.getElementById('voice-btn');
+    const uploadImgButton = document.getElementById('upload-img-btn');
+    // 🪪 ΕΛΕΓΧΟΣ ΥΠΟΧΡΕΩΤΙΚΟΥ ΟΝΟΜΑΤΟΣ / NICKNAME
+    if (localStorage.getItem('cp_saved_nick')) {
+        usernameInput.value = localStorage.getItem('cp_saved_nick');
+    }
+
+    function requireNickname() {
+        if (usernameInput.value.trim() !== '') {
+            localStorage.setItem('cp_saved_nick', usernameInput.value.trim());
+            return true;
+        }
+        const modal = document.getElementById('nickname-modal');
+        const modalInput = document.getElementById('modal-nick-input');
+        if (modal && modalInput) {
+            modal.style.display = 'flex';
+            modalInput.focus();
+        }
+        return false;
+    }
+
+    function confirmNickname() {
+        const val = document.getElementById('modal-nick-input').value.trim();
+        if (!val) {
+            alert('Παρακαλώ γράψτε ένα Όνομα ή Nickname!');
+            return;
+        }
+        usernameInput.value = val;
+        localStorage.setItem('cp_saved_nick', val);
+        document.getElementById('nickname-modal').style.display = 'none';
+        messageInput.focus();
+    }
+
+    document.getElementById('modal-nick-input').addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') confirmNickname();
+    });
+
+    // Ζητάει όνομα μόλις πατήσει μέσα στο κουτάκι γραφής
+    messageInput.addEventListener('focus', () => {
+        if (!requireNickname()) {
+            messageInput.blur();
+        }
+    });
+
+    // 🔒 ΜΕΤΑΒΛΗΤΕΣ & ΣΥΝΑΡΤΗΣΕΙΣ ΓΙΑ ΠΡΙΒΕ ΜΗΝΥΜΑΤΑ
+    let privateTargetId = null;
+    let privateTargetName = null;
+
+    function startPrivateChat(targetId, targetName) {
+        if (targetId === myUserId) return; // Δεν στέλνουμε πριβέ στον εαυτό μας
+        privateTargetId = targetId;
+        privateTargetName = targetName;
+        const bar = document.getElementById('private-mode-bar');
+        const label = document.getElementById('private-target-label');
+        if (bar && label) {
+            label.innerText = `🔒 Πριβέ προς: ${targetName}`;
+            bar.style.display = 'flex';
+        }
+        messageInput.placeholder = `Πριβέ μήνυμα σε ${targetName}...`;
+        messageInput.focus();
+    }
+
+    function cancelPrivateChat() {
+        privateTargetId = null;
+        privateTargetName = null;
+        const bar = document.getElementById('private-mode-bar');
+        if (bar) bar.style.display = 'none';
+        messageInput.placeholder = 'Γράψτε μήνυμα...';
+    }
+    // 🔓 ΕΜΦΑΝΙΣΗ ΚΟΥΜΠΙΟΥ "UNBAN ALL" ΜΟΝΟ ΣΤΟΝ ADMIN
+    if (isAdmin) {
+        const unbanContainer = document.getElementById('admin-unban-container');
+        if (unbanContainer) {
+            unbanContainer.innerHTML = `<button type="button" style="background: #27ae60; color: white; border: none; border-radius: 4px; padding: 3px 8px; font-size: 10px; font-weight: bold; cursor: pointer; box-shadow: 0 0 5px rgba(39, 174, 96, 0.5);" onclick="if(confirm('Θέλετε να ξεμπλοκάρετε όλους τους αποκλεισμένους χρήστες;')) socket.emit('send-message', { type: 'unban-all' })">🔓 UNBAN ALL</button>`;
+        }
+    }
+
+        // 🚫 ΣΥΝΑΡΤΗΣΗ ΚΛΕΙΔΩΜΑΤΟΣ (BAN) - ΚΛΕΙΔΩΝΕΙ ΤΑ ΠΑΝΤΑ!
+    function applyBanLock() {
+        localStorage.setItem('radio_chat_banned', 'true');
+        statusContainer.innerHTML = '🚫 Έχετε αποκλειστεί από το Chat!';
+        statusContainer.style.color = '#ff3333';
+        messageInput.disabled = true;
+        messageInput.placeholder = 'Έχετε αποκλειστεί...';
+        sendButton.disabled = true;
+        voiceButton.disabled = true;
+        if (uploadImgButton) uploadImgButton.disabled = true;
+        
+        // Κλειδώνει και τη φατσούλα 😊, την καρδούλα ❤️ και κλείνει το πάνελ GIF
+        const gifBtn = document.getElementById('gif-panel-btn');
+        const heartBtn = document.getElementById('reaction-heart-btn');
+        const gifPanel = document.getElementById('gif-popup-panel');
+        if (gifBtn) { gifBtn.disabled = true; gifBtn.style.opacity = '0.3'; gifBtn.style.pointerEvents = 'none'; }
+        if (heartBtn) { heartBtn.disabled = true; heartBtn.style.opacity = '0.3'; heartBtn.style.pointerEvents = 'none'; }
+        if (gifPanel) gifPanel.style.display = 'none';
+    }
+
+    // 🔓 ΣΥΝΑΡΤΗΣΗ ΞΕΚΛΕΙΔΩΜΑΤΟΣ (UNBAN)
+    function removeBanLock() {
+        localStorage.removeItem('radio_chat_banned');
+        statusContainer.innerHTML = '🟢 Live Chat Συνδέθηκε!';
+        statusContainer.style.color = '#2ecc71';
+        messageInput.disabled = false;
+        messageInput.placeholder = 'Γράψτε μήνυμα...';
+        sendButton.disabled = false;
+        if (uploadImgButton) uploadImgButton.disabled = false;
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            voiceButton.disabled = false;
+        }
+
+        // Ξεκλειδώνει ξανά τη φατσούλα 😊 και την καρδούλα ❤️
+        const gifBtn = document.getElementById('gif-panel-btn');
+        const heartBtn = document.getElementById('reaction-heart-btn');
+        if (gifBtn) { gifBtn.disabled = false; gifBtn.style.opacity = '1'; gifBtn.style.pointerEvents = 'auto'; }
+        if (heartBtn) { heartBtn.disabled = false; heartBtn.style.opacity = '1'; heartBtn.style.pointerEvents = 'auto'; }
+    }
+
+
+    // Έλεγχος αν ο χρήστης είχε φάει ban παλαιότερα
+    if (localStorage.getItem('radio_chat_banned') === 'true' && !isAdmin) {
+        applyBanLock();
+    }
+
+    let mediaRecorder = null; let audioChunks = []; let mediaStream = null;
+
+    function linkify(text) {
+        var urlPattern = /(\b(https?|ftp|file):\/\/[-A-Z0-9+&@#\/%?=~_|!:,.;]*[-A-Z0-9+&@#\/%=~_|])/ig;
+        return text.replace(urlPattern, function(url) {
+            var u = url.toLowerCase();
+            
+            // Έλεγχος αν είναι εικόνα ή GIF
+            if (u.includes('.jpg') || u.includes('.jpeg') || u.includes('.png') || u.includes('.gif') || u.includes('.webp')) {
+                return '<img src="' + url + '" style="max-width: 100%; max-height: 150px; border-radius: 8px; display: block; margin-top: 5px; border: 1px solid #333; cursor: pointer;" onclick="zoomImage(this.src)" alt="Εικόνα Chat" />';
+            } 
+            
+            // 🔥 Ο ΑΠΟΛΥΤΟΣ ΜΗΧΑΝΙΣΜΟΣ YOUTUBE: Ξεριζώνει το ID από Κλασικά Βίντεο, youtu.be και Shorts/Reels!
+            var videoId = "";
+            var regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=|shorts\/)([^#\&\?]*).*/;
+            var match = url.match(regExp);
+            
+            // 🔥 👉 ΔΙΟΡΘΩΣΗ: Το καθαρό 11ψήφιο ID βρίσκεται πάντα στη θέση match[2] του πίνακα!
+            if (match && match[2] && match[2].length === 11) {
+                videoId = match[2];
+            }
+            
+            // Αν το ID απομονώθηκε σωστά, χτίζουμε το Box προεπισκόπησης
+            if (videoId && videoId.length === 11) {
+                var uniqueId = 'yt_' + Math.random().toString(36).substr(2, 9);
+                var thumbUrl = "https://img.youtube.com/vi/" + videoId + "/hqdefault.jpg";
+                
+                return '<div class="yt-preview-box" id="' + uniqueId + '" style="margin-top: 8px; position: relative; border-radius: 8px; overflow: hidden; border: 1px solid rgba(0, 255, 204, 0.4); box-shadow: 0 0 10px rgba(0, 255, 204, 0.2); cursor: pointer; max-width: 100%; width: 100%px; aspect-ratio: 4/3;" onclick="embedYoutubeVideo(\'' + videoId + '\', \'' + uniqueId + '\')">' +
+                            '<!-- Η επίσημη φωτογραφία προεπισκόπησης -->' +
+                            '<img src="' + thumbUrl + '" style="width: 100%; height: 100%; display: block; object-fit: cover;">' +
+                            '<!-- Το Neon Play κουμπί -->' +
+                            '<div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(0,0,0,0.8); border-radius: 50%; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; border: 2px solid #00ffcc; box-shadow: 0 0 12px #00ffcc;">' +
+                                '<i class="fas fa-play" style="color: #00ffcc; font-size: 14px; margin-left: 3px;"></i>' +
+                            '</div>' +
+                        '</div>';
+            }
+
+            // Αν είναι απλό link ιστοσελίδας
+            return '<a href="' + url + '" target="_blank" style="color: #00ffcc; text-decoration: underline; font-weight: bold;">' + url + '</a>';
+        });
+    }
+
+    // 🎬 2. Η ΣΥΝΑΡΤΗΣΗ ΠΟΥ ΑΝΤΙΚΑΘΙΣΤΑ ΤΗΝ ΠΡΟΕΠΙΣΚΟΠΗΣΗ ΜΕ ΤΟ LIVE ΒΙΝΤΕΟ
+    function embedYoutubeVideo(vId, elementId) {
+        var previewBox = document.getElementById(elementId);
+        if (previewBox) {
+            // Κατασκευάζουμε το σωστό URL για αναπαραγωγή
+            var iframeUrl = "https://www.youtube-nocookie.com/embed/" + vId + "?autoplay=1&playsinline=1";
+            
+            previewBox.innerHTML = '<iframe src="' + iframeUrl + '" style="width: 100%; height: 100%; border: none; display: block;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>';
+            
+            previewBox.style.cursor = "default";
+            previewBox.removeAttribute("onclick");
+        }
+    }
+           socket.on('connect', () => {
+        socket.emit('register-user', myUserId); // 🏷️ Δηλώνει την ταυτότητα του χρήστη στον server
+        if (localStorage.getItem('radio_chat_banned') === 'true' && !isAdmin) {
+            applyBanLock();
+            return;
+        }
+        statusContainer.innerHTML = '🟢 Live Chat Συνδέθηκε!'; 
+        statusContainer.style.color = '#2ecc71';
+        messageInput.disabled = false; 
+        sendButton.disabled = false;
+        if (uploadImgButton) uploadImgButton.disabled = false;
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) { 
+            voiceButton.disabled = false; 
+            setupVoiceRecording(); 
+        }
+    });
+
+    let lastUserCount = 0;
+    socket.on('user-count', (count) => {
+        const counterEl = document.getElementById('user-counter');
+        if (counterEl) counterEl.innerText = `Online: ${count}`;
+        if (count > lastUserCount && lastUserCount !== 0) {
+            soundJoin.play().catch(e => console.log('Ήχος εισόδου'));
+        }
+        lastUserCount = count;
+    });
+
+    function setupVoiceRecording() {
+        navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+            mediaStream = stream; mediaRecorder = new MediaRecorder(stream);
+            mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+            mediaRecorder.onstop = () => {
+                const audioBlob = new Blob(audioChunks, { type: 'audio/webm' }); audioChunks = [];
+                const reader = new FileReader(); reader.readAsDataURL(audioBlob);
+                reader.onloadend = () => socket.emit('send-message', { isVoice: true, messageId: 'msg_'+Math.random().toString(36).substr(2,9), name: usernameInput.value.trim()||'Επισκέπτης', message: reader.result, color: userColor, userId: myUserId, targetUserId: privateTargetId, targetName: privateTargetName });
+
+            };
+        }).catch(err => console.log(err));
+
+        voiceButton.addEventListener('mousedown', () => { if(mediaRecorder && mediaRecorder.state==='inactive') { audioChunks=[]; mediaRecorder.start(); voiceButton.style.background='#f1c40f'; } });
+        window.addEventListener('mouseup', () => { if(mediaRecorder && mediaRecorder.state==='recording') { mediaRecorder.stop(); voiceButton.style.background='#c0392b'; } });
+        voiceButton.addEventListener('touchstart', (e) => { e.preventDefault(); audioChunks=[]; mediaRecorder.start(); voiceButton.style.background='#f1c40f'; });
+        voiceButton.addEventListener('touchend', () => { if(mediaRecorder && mediaRecorder.state==='recording') { mediaRecorder.stop(); voiceButton.style.background='#c0392b'; } });
+    }
+
+        socket.on('receive-message', (data) => {
+        if (data.type === 'delete-message') { const el = document.getElementById(data.messageId); if(el) el.remove(); return; }
+
+        // 🚫 ΕΝΤΟΛΗ BAN: Κλειδώνει τον χρήστη ΚΑΙ σβήνει ΟΛΑ τα μηνύματά του!
+        if (data.type === 'ban-user') {
+            const userMessages = document.querySelectorAll(`[data-user-id="${data.targetUserId}"]`);
+            userMessages.forEach(msg => msg.remove());
+            if (data.targetUserId === myUserId && !isAdmin) {
+                applyBanLock();
+            }
+            return;
+        }
+
+        // 🔓 ΕΝΤΟΛΗ UNBAN ALL: Ξεκλειδώνει όσους είχαν φάει ban
+        if (data.type === 'unban-all') {
+            if (localStorage.getItem('radio_chat_banned') === 'true') {
+                removeBanLock();
+            }
+            return;
+        }
+
+        if (document.getElementById(data.messageId)) return;
+
+    
+
+
+        if (data.message === '[REACTION_FAIRY_MAGIC]') {
+            soundSend.play().catch(e => console.log('Ήχος'));
+            const items = ['❤️', '💖', '🌸', '🌹', '💕', '✨', '🌺'];
+            for (let i = 0; i < 18; i++) {
+                setTimeout(() => {
+                    const el = document.createElement('div');
+                    el.className = 'floating-reaction';
+                    el.innerText = items[Math.floor(Math.random() * items.length)];
+                    const randomLeft = Math.floor(Math.random() * (window.innerWidth - 60)) + 30;
+                    el.style.left = randomLeft + 'px';
+                    const randomX = (Math.random() * 100 - 50) + 'px';
+                    el.style.setProperty('--random-x', randomX);
+                    el.style.fontSize = (Math.random() * 12 + 20) + 'px';
+                    document.body.appendChild(el);
+                    setTimeout(() => el.remove(), 3000);
+                }, i * 80);
+            }
+            return;
+        }
+
+                const msgEl = document.createElement('div');
+        msgEl.id = data.messageId;
+        msgEl.setAttribute('data-user-id', data.userId);
+        msgEl.style.marginBottom = '8px';
+
+        // 🎨 Αν είναι πριβέ, του βάζουμε ξεχωριστό μωβ πλαίσιο και ετικέτα
+        let privateBadge = '';
+        if (data.targetUserId) {
+            msgEl.style.background = 'rgba(142, 68, 173, 0.25)';
+            msgEl.style.borderLeft = '3px solid #ff007f';
+            msgEl.style.padding = '5px 8px';
+            msgEl.style.borderRadius = '6px';
+            const labelText = (data.userId === myUserId) ? `🔒 Πριβέ προς ${data.targetName}` : `🔒 Πριβέ από`;
+            privateBadge = `<span style="color: #ff66b2; font-size: 11px; display: block; margin-bottom: 2px;">${labelText}</span>`;
+        }
+
+                const safeName = data.name.replace(/'/g, "\\'");
+        let delBtn = isAdmin ? `<button style="background:#c0392b;color:white;height:20px;padding:0 5px;margin-right:3px;border:none;border-radius:3px;cursor:pointer;" title="Διαγραφή" onclick="socket.emit('send-message',{type:'delete-message',messageId:'${data.messageId}'})">X</button><button style="background:#8e44ad;color:white;height:20px;padding:0 5px;margin-right:5px;border:none;border-radius:3px;cursor:pointer;font-size:10px;font-weight:bold;" title="Αποκλεισμός Χρήστη" onclick="if(confirm('Θέλετε σίγουρα να αποκλείσετε τον χρήστη ${safeName} και να σβήσετε τα μηνύματά του;')) socket.emit('send-message',{type:'ban-user',targetUserId:'${data.userId}'})">BAN</button>` : '';
+
+
+        // 👆 Πατώντας πάνω στο όνομα ανοίγει πριβέ συνομιλία!
+
+        const clickableName = `<strong style="color:${data.color || '#00ffcc'}; cursor: pointer; text-decoration: underline dotted;" title="Πατήστε για Πριβέ Μήνυμα" onclick="startPrivateChat('${data.userId}', '${safeName}')">${data.name}:</strong>`;
+
+        if (data.isVoice) {
+            msgEl.innerHTML = `${privateBadge}${delBtn}${clickableName}<audio controls style="max-width:180px;height:30px;display:block;" src="${data.message}"></audio>`;
+        } else if (data.isImage) {
+            msgEl.innerHTML = `${privateBadge}${delBtn}${clickableName}<img src="${data.message}" style="max-width: 100%; max-height: 180px; border-radius: 8px; display: block; margin-top: 5px; border: 1px solid #333; cursor: pointer;" onclick="zoomImage(this.src)" alt="Εικόνα Χρήστη" />`;
+        } else {
+            msgEl.innerHTML = `${privateBadge}${delBtn}${clickableName} <span style="color: #ffff00; font-style: italic;">${linkify(data.message)}</span>`;
+        }
+
+
+        messagesContainer.appendChild(msgEl);
+        messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        if(data.userId !== myUserId) soundReceive.play().catch(e=>'');
+    });
+
+            function sendMessage() {
+        if (!requireNickname()) return;
+        const text = messageInput.value.trim();
+        if (text === '') return;
+        soundSend.play().catch(e => console.log('Ήχος'));
+        socket.emit('send-message', {
+            messageId: 'msg_' + Math.random().toString(36).substr(2, 9),
+            name: usernameInput.value.trim(),
+            message: text,
+            color: userColor,
+            userId: myUserId,
+            targetUserId: privateTargetId,
+            targetName: privateTargetName
+        });
+        messageInput.value = '';
+    }
+
+    function sendUploadedImage(base64Data) {
+        if (!requireNickname()) return;
+        soundSend.play().catch(e => console.log('Ήχος'));
+        socket.emit('send-message', {
+            isImage: true,
+            messageId: 'msg_' + Math.random().toString(36).substr(2, 9),
+            name: usernameInput.value.trim(),
+            message: base64Data,
+            color: userColor,
+            userId: myUserId,
+            targetUserId: privateTargetId,
+            targetName: privateTargetName
+        });
+    }
+
+
+sendButton.addEventListener('click', sendMessage);
+messageInput.addEventListener('keypress', (e) => {
+if (e.key === 'Enter') sendMessage();
+});
+function toggleGifPanel() {
+const panel = document.getElementById('gif-popup-panel');
+if (panel) {
+panel.style.display = (panel.style.display === 'none' || panel.style.display === '') ? 'block' : 'none';
+}
+}
+    function insertGifLink(gifUrl) {
+        if (localStorage.getItem('radio_chat_banned') === 'true' && !isAdmin) return;
+        const msgInput = document.getElementById('chat-message');
+        const sendBtn = document.getElementById('chat-send');
+        const panel = document.getElementById('gif-popup-panel');
+        if (msgInput) {
+            msgInput.value = gifUrl;
+            if (sendBtn) sendBtn.disabled = false;
+            if (panel) panel.style.display = 'none';
+            if (sendBtn) sendBtn.click();
+        }
+    }
+function zoomImage(srcUrl) {
+const popup = document.getElementById('image-viewer-popup');
+const img = document.getElementById('viewer-img');
+if (popup && img) {
+img.src = srcUrl;
+popup.style.display = 'flex';
+}
+}
+document.addEventListener("DOMContentLoaded", () => {
+const fileInput = document.getElementById('image-upload-input');
+if (uploadImgButton && fileInput) {
+uploadImgButton.addEventListener('click', (e) => {
+e.preventDefault();
+e.stopPropagation();
+if (!uploadImgButton.disabled) {
+fileInput.click();
+}
+});
+fileInput.addEventListener('change', function() {
+const file = this.files[0];
+if (!file) return;
+if (file.type === 'image/gif') {
+if (file.size > 4.5 * 1024 * 1024) {
+    alert('Το GIF είναι πολύ μεγάλο (μέγιστο όριο 4.5MB).');
+
+this.value = '';
+return;
+}
+const reader = new FileReader();
+reader.onload = (e) => sendUploadedImage(e.target.result);
+reader.readAsDataURL(file);
+} else {
+const reader = new FileReader();
+reader.onload = (e) => {
+const img = new Image();
+img.onload = () => {
+const canvas = document.createElement('canvas');
+const MAX_WIDTH = 600;
+let width = img.width;
+let height = img.height;
+if (width > MAX_WIDTH) {
+height *= MAX_WIDTH / width;
+width = MAX_WIDTH;
+}
+canvas.width = width;
+canvas.height = height;
+const ctx = canvas.getContext('2d');
+ctx.drawImage(img, 0, 0, width, height);
+const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.75);
+sendUploadedImage(compressedDataUrl);
+};
+img.src = e.target.result;
+};
+reader.readAsDataURL(file);
+}
+this.value = '';
+});
+}
+const gifBtn = document.getElementById('gif-panel-btn');
+if (gifBtn) {
+gifBtn.addEventListener('click', (e) => {
+e.preventDefault();
+e.stopPropagation();
+toggleGifPanel();
+});
+}
+const reactionBtn = document.getElementById('reaction-heart-btn');
+if (reactionBtn) {
+reactionBtn.addEventListener('click', (e) => {
+e.preventDefault();
+e.stopPropagation();
+reactionBtn.style.transform = "scale(1.3)";
+setTimeout(() => reactionBtn.style.transform = "scale(1)", 100);
+socket.emit('send-message', {
+messageId: 'react_' + Math.random().toString(36).substr(2, 9),
+name: 'System',
+message: '[REACTION_FAIRY_MAGIC]',
+color: userColor,
+userId: myUserId
+});
+});
+}
+const gifImages = document.querySelectorAll('.gif-grid .gif-item');
+gifImages.forEach((img) => {
+img.addEventListener('click', function(e) {
+e.preventDefault();
+e.stopPropagation();
+insertGifLink(this.src);
+});
+});
+});
+ // 🛡️ Αποτρέπει το πάγωμα του iframe σε drag & drop εικόνων
+window.addEventListener('dragstart', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => e.preventDefault());
+window.addEventListener('dragover', (e) => e.preventDefault());   
+</script>  
+</body>
+</html>
